@@ -124,6 +124,10 @@ service cloud.firestore {
       return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
     }
 
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches("^[a-zA-Z0-9_\\-]+$");
+    }
+
     // ===============================================================
     // Domain Validators
     // ===============================================================
@@ -192,6 +196,30 @@ service cloud.firestore {
              (!('solvingUserId' in data) || data.solvingUserId == null || data.solvingUserId is string) &&
              (!('solvingUserName' in data) || data.solvingUserName == null || data.solvingUserName is string) &&
              (!('solutionComment' in data) || data.solutionComment == null || data.solutionComment is string);
+    }
+
+    function isValidPartsMeta(data) {
+      return data.keys().hasAll(['providers', 'categories', 'updatedAt', 'updatedBy']) &&
+             data.keys().hasOnly(['providers', 'categories', 'updatedAt', 'updatedBy']) &&
+             data.providers is list && data.providers.size() <= 500 &&
+             (data.providers.size() == 0 || data.providers[0] is map) &&
+             data.categories is list && data.categories.size() <= 200 &&
+             (data.categories.size() == 0 || data.categories[0] is string) &&
+             data.updatedAt is timestamp &&
+             data.updatedBy == request.auth.uid;
+    }
+
+    function isValidPartsList(data) {
+      return data.keys().hasAll(['docType', 'provider', 'category', 'itemsJson', 'itemCount', 'lastListDate', 'updatedAt', 'updatedBy']) &&
+             data.keys().hasOnly(['docType', 'provider', 'category', 'itemsJson', 'itemCount', 'lastListDate', 'updatedAt', 'updatedBy']) &&
+             data.docType == 'list' &&
+             data.provider is string && data.provider.size() > 0 && data.provider.size() <= 120 &&
+             data.category is string && data.category.size() > 0 && data.category.size() <= 120 &&
+             data.itemsJson is string && data.itemsJson.size() >= 2 && data.itemsJson.size() <= 1040000 &&
+             data.itemCount is number && data.itemCount >= 0 && data.itemCount <= 50000 &&
+             data.lastListDate is string && data.lastListDate.size() > 0 && data.lastListDate.size() <= 40 &&
+             data.updatedAt is timestamp &&
+             data.updatedBy == request.auth.uid;
     }
 
     // ===============================================================
@@ -264,6 +292,20 @@ service cloud.firestore {
       allow create: if isAuthenticated() && isValidIncident(request.resource.data);
       allow update: if isAdmin() && isValidIncident(request.resource.data);
       allow delete: if isAdmin();
+    }
+
+    match /partsCatalog/{docId} {
+      allow get: if isAuthenticated() && isValidId(docId);
+      allow list: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidId(docId) && (
+        (docId == 'meta' && isValidPartsMeta(request.resource.data)) ||
+        (docId != 'meta' && isValidPartsList(request.resource.data))
+      );
+      allow update: if isAuthenticated() && isValidId(docId) && (
+        (docId == 'meta' && isValidPartsMeta(request.resource.data)) ||
+        (docId != 'meta' && isValidPartsList(request.resource.data))
+      );
+      allow delete: if isAuthenticated() && isValidId(docId) && docId != 'meta';
     }
 
     // Default deny

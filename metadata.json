@@ -1,5 +1,6 @@
 {
   "name": "Taller PuntoDamia",
   "description": "Sistema de gestión de órdenes de trabajo con tablero Kanban y chat interno.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

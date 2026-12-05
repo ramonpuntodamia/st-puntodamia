@@ -65,8 +65,10 @@ import {
   Repeat,
   FileText,
   Target,
-  LineChart as LineChartIcon
+  LineChart as LineChartIcon,
+  PackageSearch
 } from 'lucide-react';
+import { PartsLookupModal } from './components/PartsLookupModal';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { cn } from './lib/utils';
@@ -152,6 +154,32 @@ const formatTimestamp = (ts: any, formatStr: string) => {
     console.error('Error formatting timestamp:', e);
   }
   return '...';
+};
+
+const createWarrantyIncidentForUser = async (
+  currentUser: User,
+  cardTitle: string,
+  technicianId?: string | null,
+  technicianName?: string | null
+) => {
+  try {
+    await addDoc(collection(db, 'incidents'), {
+      type: 'garantia',
+      orderNumber: cardTitle,
+      primaryOrderNumber: '',
+      incidentUserId: technicianId || null,
+      incidentUserName: technicianName || null,
+      solvingUserId: null,
+      solvingUserName: null,
+      solutionComment: 'Incidencia generada automáticamente por el sistema al marcar la orden como GARANTÍA.',
+      status: 'abierta',
+      reportedBy: currentUser.uid,
+      reportedByName: currentUser.displayName || 'Anónimo',
+      createdAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'incidents');
+  }
 };
 
 // --- Components ---
@@ -708,7 +736,8 @@ const CardDetailModal = ({
                           
                           // Auto-create incident if GARANTIA was just added
                           if (!hasGarantia) {
-                            await createWarrantyIncident(
+                            await createWarrantyIncidentForUser(
+                              user,
                               card.title,
                               card.assignedTechnicianId,
                               card.assignedTechnicianName
@@ -2968,6 +2997,7 @@ export default function App() {
   const [showAttendanceManagement, setShowAttendanceManagement] = useState(false);
   const [showKPIs, setShowKPIs] = useState(false);
   const [showUserActivity, setShowUserActivity] = useState(false);
+  const [showPartsLookup, setShowPartsLookup] = useState(false);
   const [dailyTaskDone, setDailyTaskDone] = useState(false);
   const [showDailyTaskMessage, setShowDailyTaskMessage] = useState(false);
   const [dailyTaskType, setDailyTaskType] = useState<string | null>(null);
@@ -3190,24 +3220,8 @@ export default function App() {
   }, [user]);
 
   const createWarrantyIncident = async (cardTitle: string, technicianId?: string | null, technicianName?: string | null) => {
-    try {
-      await addDoc(collection(db, 'incidents'), {
-        type: 'garantia',
-        orderNumber: cardTitle,
-        primaryOrderNumber: '', 
-        incidentUserId: technicianId || null,
-        incidentUserName: technicianName || null,
-        solvingUserId: null,
-        solvingUserName: null,
-        solutionComment: 'Incidencia generada automáticamente por el sistema al marcar la orden como GARANTÍA.',
-        status: 'abierta',
-        reportedBy: user.uid,
-        reportedByName: user.displayName || 'Anónimo',
-        createdAt: serverTimestamp()
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'incidents');
-    }
+    if (!user) return;
+    await createWarrantyIncidentForUser(user, cardTitle, technicianId, technicianName);
   };
 
   const handleCreateCard = async () => {
@@ -3605,6 +3619,15 @@ export default function App() {
             <Activity className="w-5 h-5" />
           </button>
 
+          {/* Consulta de Repuestos (Acceso General) */}
+          <button 
+            onClick={() => setShowPartsLookup(true)}
+            className="p-2 hover:bg-slate-100 rounded-xl text-slate-600 transition-colors relative group"
+            title="Consulta de Repuestos"
+          >
+            <PackageSearch className="w-5 h-5" />
+          </button>
+
           {userProfile?.role === 'admin' && (
             <>
               <button 
@@ -3852,6 +3875,12 @@ export default function App() {
           users={users}
           incidents={incidents}
           orders={cards}
+        />
+      )}
+      {showPartsLookup && user && (
+        <PartsLookupModal
+          onClose={() => setShowPartsLookup(false)}
+          user={user}
         />
       )}
 

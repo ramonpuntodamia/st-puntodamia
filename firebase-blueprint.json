@@ -168,6 +168,34 @@
         "lastReadAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "cardId", "lastReadAt"]
+    },
+    "PartsCatalogMeta": {
+      "title": "PartsCatalogMeta",
+      "description": "Metadata document for spare parts inquiry module (providers and categories)",
+      "type": "object",
+      "properties": {
+        "providers": { "type": "array", "description": "List of providers with name and lastListDate" },
+        "categories": { "type": "array", "description": "Editable list of part categories" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["providers", "categories", "updatedAt", "updatedBy"]
+    },
+    "PartsCatalogList": {
+      "title": "PartsCatalogList",
+      "description": "Serialized JSON list of spare parts for a provider and category pair",
+      "type": "object",
+      "properties": {
+        "docType": { "type": "string", "enum": ["list"] },
+        "provider": { "type": "string" },
+        "category": { "type": "string" },
+        "itemsJson": { "type": "string", "maxLength": 1040000 },
+        "itemCount": { "type": "number" },
+        "lastListDate": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["docType", "provider", "category", "itemsJson", "itemCount", "lastListDate", "updatedAt", "updatedBy"]
     }
   },
   "firestore": {
@@ -210,6 +238,10 @@
     "/dailyTasks/{taskId}": {
       "schema": "DailyTask",
       "description": "Daily cleaning and organization task logs"
+    },
+    "/partsCatalog/{docId}": {
+      "schema": "PartsCatalogList",
+      "description": "Independent spare parts price lists (1 doc per provider+category plus meta document)"
     }
   }
 }
