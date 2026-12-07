@@ -31,6 +31,7 @@ export interface PartItem {
   id: string;
   provider: string;
   category: string;
+  brand?: string;
   originalDescription: string;
   normalizedDescription: string;
   priceArs: number;
@@ -55,6 +56,8 @@ export interface SimilarCandidate {
 
 export interface ImportPreviewRow {
   rowIndex: number;
+  brand?: string;
+  previousBrand?: string;
   originalDescription: string;
   normalizedDescription: string;
   priceRaw: string;
@@ -263,21 +266,24 @@ export function parsePastedRows(rawText: string): string[][] {
 export function detectColumnsAndHeader(rows: string[][]): {
   descCol: number;
   priceCol: number;
+  brandCol: number;
   hasHeader: boolean;
 } {
-  if (rows.length === 0) return { descCol: 0, priceCol: 1, hasHeader: false };
+  if (rows.length === 0) return { descCol: 0, priceCol: 1, brandCol: -1, hasHeader: false };
   const maxCols = Math.max(...rows.map((r) => r.length), 1);
 
   if (maxCols === 1) {
-    return { descCol: 0, priceCol: 0, hasHeader: false };
+    return { descCol: 0, priceCol: 0, brandCol: -1, hasHeader: false };
   }
 
   const firstRow = rows[0] || [];
   const headerKeywordsDesc = ['descripcion', 'detalle', 'repuesto', 'producto', 'articulo', 'item', 'modelo', 'nombre'];
   const headerKeywordsPrice = ['precio', 'valor', 'importe', 'costo', 'ars', 'lista', 'contado', 'efectivo'];
+  const headerKeywordsBrand = ['marca', 'brand', 'fabricante'];
 
   let headerDescMatch = -1;
   let headerPriceMatch = -1;
+  let headerBrandMatch = -1;
 
   firstRow.forEach((cell, idx) => {
     const n = normalizeText(cell);
@@ -286,6 +292,9 @@ export function detectColumnsAndHeader(rows: string[][]): {
     }
     if (headerPriceMatch === -1 && headerKeywordsPrice.some((kw) => n.includes(kw))) {
       headerPriceMatch = idx;
+    }
+    if (headerBrandMatch === -1 && headerKeywordsBrand.some((kw) => n.includes(kw))) {
+      headerBrandMatch = idx;
     }
   });
 
@@ -322,10 +331,16 @@ export function detectColumnsAndHeader(rows: string[][]): {
     priceCol = sortedByPrice[0]?.validPrices > 0 ? sortedByPrice[0].colIdx : Math.min(1, maxCols - 1);
   }
 
+  const brandCol =
+    headerBrandMatch !== -1 && headerBrandMatch !== priceCol && headerBrandMatch !== headerDescMatch
+      ? headerBrandMatch
+      : -1;
+
   let descCol = headerDescMatch;
   if (descCol === -1 || descCol === priceCol) {
-    const candidates = colStats.filter((c) => c.colIdx !== priceCol);
-    const sortedByText = candidates.sort(
+    const candidates = colStats.filter((c) => c.colIdx !== priceCol && c.colIdx !== brandCol);
+    const fallbackCandidates = candidates.length > 0 ? candidates : colStats.filter((c) => c.colIdx !== priceCol);
+    const sortedByText = fallbackCandidates.sort(
       (a, b) => b.nonEmptyText * 10 + b.avgTextLen - (a.nonEmptyText * 10 + a.avgTextLen)
     );
     descCol = sortedByText[0]?.colIdx ?? 0;
@@ -335,13 +350,16 @@ export function detectColumnsAndHeader(rows: string[][]): {
   const hasHeader =
     rows.length > 1 &&
     !firstRowPriceValid &&
-    (headerDescMatch !== -1 || headerPriceMatch !== -1 || parseArgentinePrice(rows[1]?.[priceCol] ?? '') !== null);
+    (headerDescMatch !== -1 ||
+      headerPriceMatch !== -1 ||
+      headerBrandMatch !== -1 ||
+      parseArgentinePrice(rows[1]?.[priceCol] ?? '') !== null);
 
-  return { descCol, priceCol, hasHeader };
+  return { descCol, priceCol, brandCol, hasHeader };
 }
 
 export function buildImportPreview(
-  rawEntries: Array<{ description: string; priceRaw: string }>,
+  rawEntries: Array<{ description: string; priceRaw: string; brand?: string }>,
   existingItems: PartItem[]
 ): ImportPreviewRow[] {
   const existingByNorm = new Map<string, PartItem>();
@@ -354,11 +372,13 @@ export function buildImportPreview(
   const normalizedEntries = rawEntries.map((entry, idx) => {
     const originalDescription = entry.description.trim();
     const normalizedDescription = normalizeText(originalDescription);
+    const brand = String(entry.brand ?? '').trim() || undefined;
     const priceArs = parseArgentinePrice(entry.priceRaw);
 
     if (!originalDescription || !normalizedDescription) {
       return {
         rowIndex: idx + 1,
+        brand,
         originalDescription,
         normalizedDescription,
         priceRaw: entry.priceRaw,
@@ -371,6 +391,7 @@ export function buildImportPreview(
     if (priceArs === null) {
       return {
         rowIndex: idx + 1,
+        brand,
         originalDescription,
         normalizedDescription,
         priceRaw: entry.priceRaw,
@@ -387,6 +408,7 @@ export function buildImportPreview(
 
     return {
       rowIndex: idx + 1,
+      brand,
       originalDescription,
       normalizedDescription,
       priceRaw: entry.priceRaw,
@@ -403,6 +425,7 @@ export function buildImportPreview(
     if (!entry.isValid || entry.priceArs === null) {
       return {
         rowIndex: entry.rowIndex,
+        brand: entry.brand,
         originalDescription: entry.originalDescription,
         normalizedDescription: entry.normalizedDescription,
         priceRaw: entry.priceRaw,
@@ -414,13 +437,17 @@ export function buildImportPreview(
 
     if (entry.exactExisting) {
       const samePrice = Math.abs(entry.exactExisting.priceArs - entry.priceArs) < 0.005;
+      const existingBrand = (entry.exactExisting.brand || '').trim();
+      const brandChanged = Boolean(entry.brand && entry.brand !== existingBrand);
       return {
         rowIndex: entry.rowIndex,
+        brand: entry.brand ?? (existingBrand || undefined),
+        previousBrand: existingBrand || undefined,
         originalDescription: entry.originalDescription,
         normalizedDescription: entry.normalizedDescription,
         priceRaw: entry.priceRaw,
         priceArs: entry.priceArs,
-        status: samePrice ? 'unchanged' : 'update',
+        status: samePrice && !brandChanged ? 'unchanged' : 'update',
         previousPrice: entry.exactExisting.priceArs,
         matchedExistingId: entry.exactExisting.id,
       };
@@ -437,6 +464,7 @@ export function buildImportPreview(
 
     return {
       rowIndex: entry.rowIndex,
+      brand: entry.brand,
       originalDescription: entry.originalDescription,
       normalizedDescription: entry.normalizedDescription,
       priceRaw: entry.priceRaw,
@@ -478,6 +506,9 @@ export function applyPreviewToItems(
         target.originalDescription = row.originalDescription;
         target.priceArs = row.priceArs;
         target.listDate = listDate;
+        if (row.brand) {
+          target.brand = row.brand;
+        }
         hasListChanges = true;
       }
       continue;
@@ -498,6 +529,9 @@ export function applyPreviewToItems(
         target.normalizedDescription = row.normalizedDescription;
         target.priceArs = row.priceArs;
         target.listDate = listDate;
+        if (row.brand) {
+          target.brand = row.brand;
+        }
         hasListChanges = true;
         continue;
       }
@@ -508,14 +542,19 @@ export function applyPreviewToItems(
       (it) => it.normalizedDescription === row.normalizedDescription
     );
     if (existingNewWithSameNorm) {
+      const brandDiffers = Boolean(row.brand && row.brand !== existingNewWithSameNorm.brand);
       if (
         existingNewWithSameNorm.priceArs !== row.priceArs ||
         existingNewWithSameNorm.originalDescription !== row.originalDescription ||
-        existingNewWithSameNorm.listDate !== listDate
+        existingNewWithSameNorm.listDate !== listDate ||
+        brandDiffers
       ) {
         existingNewWithSameNorm.originalDescription = row.originalDescription;
         existingNewWithSameNorm.priceArs = row.priceArs;
         existingNewWithSameNorm.listDate = listDate;
+        if (row.brand) {
+          existingNewWithSameNorm.brand = row.brand;
+        }
         hasListChanges = true;
       }
     } else {
@@ -523,6 +562,7 @@ export function applyPreviewToItems(
         id: generateItemId(),
         provider,
         category,
+        ...(row.brand ? { brand: row.brand } : {}),
         originalDescription: row.originalDescription,
         normalizedDescription: row.normalizedDescription,
         priceArs: row.priceArs,

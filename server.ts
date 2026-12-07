@@ -59,13 +59,13 @@ async function startServer() {
               },
             },
             {
-              text: 'Extrae todos los repuestos y sus precios de esta lista. Conserva la descripción completa (marca, modelo, tipo de repuesto, calidad si figura) y el precio tal como aparece escrito.',
+              text: 'Extrae todos los repuestos y sus precios de esta lista. Conserva la descripción completa (modelo, tipo de repuesto, calidad si figura), la marca si aparece explícitamente (opcional) y el precio tal como aparece escrito.',
             },
           ],
         },
         config: {
           systemInstruction:
-            'Eres un extractor preciso de listas de precios de repuestos de telefonía celular y electrónica en Argentina. Devuelve cada ítem de la lista con su descripción original completa y el texto del precio exactamente como aparece (por ejemplo "$ 12.500", "15000", "1.234,50"). Ignora encabezados generales, teléfonos de contacto o publicidad sin precio. Si un producto no tiene precio claro, devuelve priceRaw como cadena vacía.',
+            'Eres un extractor preciso de listas de precios de repuestos de telefonía celular y electrónica en Argentina. Devuelve cada ítem de la lista con su descripción original completa, su marca si figura explícitamente (por ejemplo Samsung, Motorola, Xiaomi, Apple; deja cadena vacía si no aplica), y el texto del precio exactamente como aparece (por ejemplo "$ 12.500", "15000", "1.234,50"). Ignora encabezados generales, teléfonos de contacto o publicidad sin precio. Si un producto no tiene precio claro, devuelve priceRaw como cadena vacía.',
           thinkingConfig: {
             thinkingLevel: ThinkingLevel.LOW,
           },
@@ -78,6 +78,10 @@ async function startServer() {
                 items: {
                   type: Type.OBJECT,
                   properties: {
+                    brand: {
+                      type: Type.STRING,
+                      description: 'Marca del repuesto o equipo si figura en la lista (opcional; vacío si no figura).',
+                    },
                     description: {
                       type: Type.STRING,
                       description: 'Descripción original completa del repuesto.',
@@ -97,7 +101,7 @@ async function startServer() {
       });
 
       const rawText = (response.text ?? '{"items":[]}').trim();
-      let parsed: { items?: Array<{ description: string; priceRaw: string }> } = { items: [] };
+      let parsed: { items?: Array<{ brand?: string; description: string; priceRaw: string }> } = { items: [] };
       try {
         parsed = JSON.parse(rawText);
       } catch {

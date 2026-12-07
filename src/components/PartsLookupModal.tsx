@@ -165,11 +165,17 @@ export const PartsLookupModal: React.FC<PartsLookupModalProps> = ({ onClose, use
     const filtered = allItems.filter((item) => {
       if (filterCategory !== 'all' && item.category !== filterCategory) return false;
       if (tokens.length === 0) return true;
-      return tokens.every((t) => item.normalizedDescription.includes(t));
+      const searchable = `${item.normalizedDescription} ${normalizeText(item.brand || '')}`.trim();
+      return tokens.every((t) => searchable.includes(t));
     });
 
     return filtered.sort((a, b) => a.priceArs - b.priceArs);
   }, [allItems, searchQuery, filterCategory]);
+
+  const showSearchBrandCol = useMemo(
+    () => searchResults.some((item) => Boolean(item.brand && item.brand.trim().length > 0)),
+    [searchResults]
+  );
 
   const minPrice = searchResults.length > 0 ? searchResults[0].priceArs : 0;
 
@@ -400,11 +406,12 @@ export const PartsLookupModal: React.FC<PartsLookupModalProps> = ({ onClose, use
   const [rawRows, setRawRows] = useState<string[][]>([]);
   const [descCol, setDescCol] = useState(0);
   const [priceCol, setPriceCol] = useState(1);
+  const [brandCol, setBrandCol] = useState(-1);
   const [hasHeader, setHasHeader] = useState(true);
   const [loadedFileName, setLoadedFileName] = useState('');
 
   // Datos extraídos por IA (PDF o Imagen)
-  const [aiEntries, setAiEntries] = useState<Array<{ description: string; priceRaw: string }>>([]);
+  const [aiEntries, setAiEntries] = useState<Array<{ description: string; priceRaw: string; brand?: string }>>([]);
   const [aiLoading, setAiLoading] = useState(false);
 
   // Casillas "¿Es el mismo que…? Unir" (desmarcadas por defecto)
@@ -417,6 +424,7 @@ export const PartsLookupModal: React.FC<PartsLookupModalProps> = ({ onClose, use
     const detected = detectColumnsAndHeader(rows);
     setDescCol(detected.descCol);
     setPriceCol(detected.priceCol);
+    setBrandCol(detected.brandCol);
     setHasHeader(detected.hasHeader);
     setMergeSelections({});
   };
@@ -500,9 +508,10 @@ export const PartsLookupModal: React.FC<PartsLookupModalProps> = ({ onClose, use
         showToast('success', `IA extrajo ${extracted.length} filas. Revisa la vista previa antes de guardar.`);
       }
       setAiEntries(
-        extracted.map((it: { description?: string; priceRaw?: string }) => ({
+        extracted.map((it: { description?: string; priceRaw?: string; brand?: string }) => ({
           description: String(it.description || ''),
           priceRaw: String(it.priceRaw || ''),
+          brand: it.brand ? String(it.brand).trim() || undefined : undefined,
         }))
       );
     } catch (error) {
@@ -527,8 +536,9 @@ export const PartsLookupModal: React.FC<PartsLookupModalProps> = ({ onClose, use
     return dataRows.map((row) => ({
       description: String(row[descCol] ?? ''),
       priceRaw: String(row[priceCol] ?? ''),
+      brand: brandCol >= 0 ? String(row[brandCol] ?? '').trim() : undefined,
     }));
-  }, [importSource, aiEntries, rawRows, hasHeader, descCol, priceCol]);
+  }, [importSource, aiEntries, rawRows, hasHeader, descCol, priceCol, brandCol]);
 
   const targetExistingList = useMemo(() => {
     if (!importProvider || !importCategory) return undefined;
@@ -540,6 +550,11 @@ export const PartsLookupModal: React.FC<PartsLookupModalProps> = ({ onClose, use
     if (!importProvider || !importCategory || rawEntriesForPreview.length === 0) return [];
     return buildImportPreview(rawEntriesForPreview, targetExistingList?.items || []);
   }, [importProvider, importCategory, rawEntriesForPreview, targetExistingList]);
+
+  const showPreviewBrandCol = useMemo(
+    () => brandCol >= 0 || previewRows.some((r) => Boolean(r.brand)),
+    [brandCol, previewRows]
+  );
 
   const previewSummary = useMemo(() => {
     let total = previewRows.length;
@@ -597,6 +612,7 @@ export const PartsLookupModal: React.FC<PartsLookupModalProps> = ({ onClose, use
     setSelectedSheetName('');
     setPastedText('');
     setRawRows([]);
+    setBrandCol(-1);
     setAiEntries([]);
     setLoadedFileName('');
     setMergeSelections({});
@@ -827,6 +843,7 @@ export const PartsLookupModal: React.FC<PartsLookupModalProps> = ({ onClose, use
                           <thead>
                             <tr className="border-b border-slate-200 text-[10px] font-black text-slate-400 uppercase tracking-widest bg-slate-50/40">
                               <th className="py-3 px-4">Descripción</th>
+                              {showSearchBrandCol && <th className="py-3 px-4">Marca</th>}
                               <th className="py-3 px-4">Proveedor</th>
                               <th className="py-3 px-4">Categoría</th>
                               <th className="py-3 px-4 text-right">Precio (ARS)</th>
@@ -863,6 +880,17 @@ export const PartsLookupModal: React.FC<PartsLookupModalProps> = ({ onClose, use
                                       )}
                                     </div>
                                   </td>
+                                  {showSearchBrandCol && (
+                                    <td className="py-3 px-4 font-semibold text-slate-700 whitespace-nowrap">
+                                      {item.brand ? (
+                                        <span className="px-2 py-0.5 bg-slate-100 text-slate-800 rounded-md text-[11px] font-bold">
+                                          {item.brand}
+                                        </span>
+                                      ) : (
+                                        <span className="text-slate-300">—</span>
+                                      )}
+                                    </td>
+                                  )}
                                   <td className="py-3 px-4 font-semibold text-slate-700">{item.provider}</td>
                                   <td className="py-3 px-4">
                                     <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md text-[10px] font-bold">
@@ -1316,6 +1344,24 @@ export const PartsLookupModal: React.FC<PartsLookupModalProps> = ({ onClose, use
 
                         <div>
                           <label className="block text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">
+                            Columna Marca (opcional)
+                          </label>
+                          <select
+                            value={brandCol}
+                            onChange={(e) => setBrandCol(Number(e.target.value))}
+                            className="bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold"
+                          >
+                            <option value={-1}>Sin columna (no obligatorio)</option>
+                            {Array.from({ length: maxColCount }, (_, idx) => (
+                              <option key={idx} value={idx}>
+                                Columna {idx + 1} ({(rawRows[0]?.[idx] || '').slice(0, 22) || 'Vacía'})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">
                             Columna Precio (ARS)
                           </label>
                           <select
@@ -1426,6 +1472,7 @@ export const PartsLookupModal: React.FC<PartsLookupModalProps> = ({ onClose, use
                             <tr className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
                               <th className="py-2.5 px-3 w-12">#</th>
                               <th className="py-2.5 px-3">Descripción</th>
+                              {showPreviewBrandCol && <th className="py-2.5 px-3">Marca</th>}
                               <th className="py-2.5 px-3 text-right">Precio ARS</th>
                               <th className="py-2.5 px-3">Estado</th>
                               <th className="py-2.5 px-3">Detalle / Similitud</th>
@@ -1452,6 +1499,11 @@ export const PartsLookupModal: React.FC<PartsLookupModalProps> = ({ onClose, use
                                   <td className="py-2.5 px-3 font-bold text-slate-800">
                                     {row.originalDescription || <span className="italic text-slate-400">(vacío)</span>}
                                   </td>
+                                  {showPreviewBrandCol && (
+                                    <td className="py-2.5 px-3 font-semibold text-slate-600 whitespace-nowrap">
+                                      {row.brand || <span className="text-slate-300">—</span>}
+                                    </td>
+                                  )}
                                   <td className="py-2.5 px-3 text-right font-black whitespace-nowrap">
                                     {row.priceArs !== null ? (
                                       formatArs(row.priceArs)
@@ -1487,11 +1539,28 @@ export const PartsLookupModal: React.FC<PartsLookupModalProps> = ({ onClose, use
                                     )}
                                   </td>
                                   <td className="py-2.5 px-3">
-                                    {row.status === 'update' && row.previousPrice !== undefined && (
-                                      <span className="text-[11px] font-semibold text-amber-800">
-                                        Anterior: <span className="line-through">{formatArs(row.previousPrice)}</span> →{' '}
-                                        {formatArs(row.priceArs || 0)}
-                                      </span>
+                                    {row.status === 'update' && (
+                                      <div className="space-y-0.5 text-[11px] font-semibold text-amber-800">
+                                        {row.previousPrice !== undefined &&
+                                          row.priceArs !== null &&
+                                          Math.abs(row.previousPrice - row.priceArs) >= 0.005 && (
+                                            <div>
+                                              Anterior: <span className="line-through">{formatArs(row.previousPrice)}</span> →{' '}
+                                              {formatArs(row.priceArs)}
+                                            </div>
+                                          )}
+                                        {row.brand && row.brand !== (row.previousBrand || '') && (
+                                          <div>
+                                            Marca:{' '}
+                                            {row.previousBrand ? (
+                                              <span className="line-through">{row.previousBrand}</span>
+                                            ) : (
+                                              '(sin marca)'
+                                            )}{' '}
+                                            → {row.brand}
+                                          </div>
+                                        )}
+                                      </div>
                                     )}
                                     {row.status === 'invalid' && (
                                       <span className="text-[11px] text-red-600">{row.invalidReason}</span>
