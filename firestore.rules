@@ -36,6 +36,7 @@ service cloud.firestore {
     //   - assignedTechnicianName: string (optional)
     //   - finalizedAt: timestamp (optional)
     //   - isRepaired: bool (optional)
+    //   - closingStatus: string (optional, enum: ['reparado', 'no_reparado', 'nvf'])
     //   - closingComment: string (optional)
     //   - returnToStep: string (optional)
     //   - history: list (optional)
@@ -144,6 +145,7 @@ service cloud.firestore {
              (!('assignedTechnicianName' in data) || data.assignedTechnicianName == null || data.assignedTechnicianName is string) &&
              (!('finalizedAt' in data) || data.finalizedAt == null || data.finalizedAt is timestamp) &&
              (!('isRepaired' in data) || data.isRepaired == null || data.isRepaired is bool) &&
+             (!('closingStatus' in data) || data.closingStatus == null || data.closingStatus in ['reparado', 'no_reparado', 'nvf']) &&
              (!('closingComment' in data) || data.closingComment == null || data.closingComment is string) &&
              (!('returnToStep' in data) || data.returnToStep == null || data.returnToStep is string) &&
              (!('lastMessageAt' in data) || data.lastMessageAt == null || data.lastMessageAt is timestamp) &&

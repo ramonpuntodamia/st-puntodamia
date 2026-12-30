@@ -24,6 +24,8 @@ export interface Column {
   order: number;
 }
 
+export type ClosingStatus = 'reparado' | 'no_reparado' | 'nvf';
+
 export interface Card {
   id: string;
   columnId: string;
@@ -39,6 +41,7 @@ export interface Card {
   currentStep: 'recepcion' | 'taller' | 'reparacion' | 'espera' | 'finalizada';
   finalizedAt?: Timestamp;
   isRepaired?: boolean;
+  closingStatus?: ClosingStatus;
   closingComment?: string;
   returnToStep?: string;
   history?: Array<{

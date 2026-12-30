@@ -53,6 +53,7 @@
         "tags": { "type": "array", "items": { "type": "string" } },
         "finalizedAt": { "type": "string", "format": "date-time" },
         "isRepaired": { "type": "boolean" },
+        "closingStatus": { "type": "string", "enum": ["reparado", "no_reparado", "nvf"] },
         "closingComment": { "type": "string" },
         "returnToStep": { "type": "string" },
         "history": { 

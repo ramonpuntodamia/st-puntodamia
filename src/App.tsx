@@ -34,7 +34,8 @@ import {
   Incident,
   InvolvedUser,
   Attendance,
-  DailyTask
+  DailyTask,
+  ClosingStatus
 } from './types';
 import { 
   Plus, 
@@ -180,6 +181,13 @@ const createWarrantyIncidentForUser = async (
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'incidents');
   }
+};
+
+const getClosingStatus = (card: Pick<CardType, 'closingStatus' | 'isRepaired'>): ClosingStatus => {
+  if (card.closingStatus === 'reparado' || card.closingStatus === 'no_reparado' || card.closingStatus === 'nvf') {
+    return card.closingStatus;
+  }
+  return card.isRepaired ? 'reparado' : 'no_reparado';
 };
 
 // --- Components ---
@@ -359,14 +367,19 @@ const Card = ({
               {tag}
             </span>
           ))}
-          {isFinalizada && (
-            <span className={cn(
-              "px-1.5 py-0.5 rounded text-[7px] font-black uppercase tracking-widest border",
-              card.isRepaired ? "bg-green-50 border-green-100 text-green-600" : "bg-red-50 border-red-100 text-red-600"
-            )}>
-              {card.isRepaired ? 'OK' : 'NO'}
-            </span>
-          )}
+          {isFinalizada && (() => {
+            const closing = getClosingStatus(card);
+            return (
+              <span className={cn(
+                "px-1.5 py-0.5 rounded text-[7px] font-black uppercase tracking-widest border",
+                closing === 'reparado' ? "bg-green-50 border-green-100 text-green-600" :
+                closing === 'nvf' ? "bg-amber-50 border-amber-200 text-amber-700" :
+                "bg-red-50 border-red-100 text-red-600"
+              )}>
+                {closing === 'reparado' ? 'OK' : closing === 'nvf' ? 'NVF' : 'NO'}
+              </span>
+            );
+          })()}
         </div>
       </div>
       
@@ -523,7 +536,7 @@ interface CardDetailModalProps {
   onClose: () => void;
   onPausar: (comment: string) => void;
   onReanudar: (comment: string) => void;
-  onFinalizar: (isRepaired: boolean, comment: string) => void;
+  onFinalizar: (closingStatus: ClosingStatus, comment: string) => void;
   onReabrir: (comment: string) => void;
 }
 
@@ -628,12 +641,20 @@ const CardDetailModal = ({
                 <h3 className="font-black text-xl text-slate-950 tracking-tight">Orden #{card.title}</h3>
                 <div className={cn(
                   "px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border",
-                  card.currentStep === 'finalizada' ? "bg-green-50 border-green-200 text-green-600" :
+                  card.currentStep === 'finalizada' ? (
+                    getClosingStatus(card) === 'reparado' ? "bg-green-50 border-green-200 text-green-600" :
+                    getClosingStatus(card) === 'nvf' ? "bg-amber-50 border-amber-200 text-amber-700" :
+                    "bg-red-50 border-red-200 text-red-600"
+                  ) :
                   card.currentStep === 'espera' ? "bg-amber-50 border-amber-200 text-amber-600" :
                   "bg-blue-50 border-blue-200 text-blue-600"
                 )}>
                   {card.currentStep === 'espera' ? 'En Espera' : 
-                   card.currentStep === 'finalizada' ? 'Finalizada' : 
+                   card.currentStep === 'finalizada' ? (
+                     getClosingStatus(card) === 'reparado' ? 'Finalizada · OK' :
+                     getClosingStatus(card) === 'nvf' ? 'Finalizada · NVF' :
+                     'Finalizada · NO'
+                   ) : 
                    'En Reparación'}
                 </div>
               </div>
@@ -1069,13 +1090,13 @@ const CardDetailModal = ({
         {/* Finalize Confirmation Overlay */}
         {showFinalizeForm && (
           <div className="absolute inset-0 z-50 bg-white/90 p-8 flex flex-col items-center justify-center text-center">
-            <div className="max-w-md w-full space-y-8">
+            <div className="max-w-lg w-full space-y-8">
               <div className="w-20 h-20 bg-green-100 rounded-xl flex items-center justify-center mx-auto border border-green-200">
                 <CheckCircle2 className="w-10 h-10 text-green-500" />
               </div>
               <div className="space-y-2">
                 <h3 className="text-3xl font-black text-slate-950 tracking-tight">Confirmar Cierre</h3>
-                <p className="text-slate-600 text-sm">¿Cuál fue el resultado final de la reparación?</p>
+                <p className="text-slate-600 text-sm">¿Cuál fue el resultado final de la orden?</p>
               </div>
               
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-left">
@@ -1083,18 +1104,26 @@ const CardDetailModal = ({
                 <p className="text-sm text-slate-800 italic">"{actionComment}"</p>
               </div>
 
-              <div className="flex gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <button 
-                  onClick={() => onFinalizar(true, actionComment)}
-                  className="flex-1 py-4 bg-green-500 text-white font-black rounded-xl hover:bg-green-600"
+                  onClick={() => onFinalizar('reparado', actionComment)}
+                  className="py-4 px-3 bg-green-500 text-white font-black rounded-xl hover:bg-green-600 transition-colors"
                 >
                   Reparado
                 </button>
                 <button 
-                  onClick={() => onFinalizar(false, actionComment)}
-                  className="flex-1 py-4 bg-slate-200 text-slate-700 font-black rounded-xl hover:bg-slate-300"
+                  onClick={() => onFinalizar('no_reparado', actionComment)}
+                  className="py-4 px-3 bg-slate-200 text-slate-700 font-black rounded-xl hover:bg-slate-300 transition-colors"
                 >
                   No Reparado
+                </button>
+                <button 
+                  onClick={() => onFinalizar('nvf', actionComment)}
+                  className="py-3 px-3 bg-amber-500 text-white font-black rounded-xl hover:bg-amber-600 transition-colors flex flex-col items-center justify-center leading-tight"
+                  title="No verifica falla"
+                >
+                  <span>NVF</span>
+                  <span className="text-[9px] font-bold opacity-90 uppercase tracking-wider mt-0.5">No verifica falla</span>
                 </button>
               </div>
               
@@ -1360,16 +1389,18 @@ const UserActivityModal = ({ onClose, user, allOrders, allIncidents }: UserActiv
 
   // Stats for the month
   const monthOrders = userOrders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM') === currentMonth);
-  const monthRepaired = monthOrders.filter(o => o.isRepaired).length;
-  const monthNoRepaired = monthOrders.filter(o => !o.isRepaired).length;
+  const monthRepaired = monthOrders.filter(o => getClosingStatus(o) === 'reparado').length;
+  const monthNoRepaired = monthOrders.filter(o => getClosingStatus(o) === 'no_reparado').length;
+  const monthNvf = monthOrders.filter(o => getClosingStatus(o) === 'nvf').length;
   const monthIncidents = userIncidents.filter(i => {
     if (!i.createdAt) return false;
     const date = typeof i.createdAt.toDate === 'function' ? i.createdAt.toDate() : new Date(i.createdAt.seconds * 1000);
     return format(date, 'yyyy-MM') === currentMonth;
   }).length;
 
-  // Quality Score: Reparadas / (Totales + Garantias)
-  const qualityScore = monthOrders.length > 0 ? Math.round((monthRepaired / (monthOrders.length + monthIncidents)) * 100) : 0;
+  // Quality Score (Opción A): Reparadas / (Reparadas + No Reparadas + Garantias) — excluye NVF
+  const monthEvaluated = monthRepaired + monthNoRepaired;
+  const qualityScore = monthEvaluated > 0 ? Math.round((monthRepaired / (monthEvaluated + monthIncidents)) * 100) : 0;
 
   // Daily Progress (Last 7 Days)
   const last7Days = Array.from({ length: 7 }, (_, i) => {
@@ -1382,8 +1413,9 @@ const UserActivityModal = ({ onClose, user, allOrders, allIncidents }: UserActiv
     const [y, m, d] = date.split('-').map(Number);
     return {
       date: `${d}/${m}`,
-      reparadas: userOrders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM-dd') === date && o.isRepaired).length,
-      noReparadas: userOrders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM-dd') === date && !o.isRepaired).length
+      reparadas: userOrders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM-dd') === date && getClosingStatus(o) === 'reparado').length,
+      noReparadas: userOrders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM-dd') === date && getClosingStatus(o) === 'no_reparado').length,
+      nvf: userOrders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM-dd') === date && getClosingStatus(o) === 'nvf').length
     };
   });
 
@@ -1391,6 +1423,7 @@ const UserActivityModal = ({ onClose, user, allOrders, allIncidents }: UserActiv
   const monthlyAccumulationData = [
     { name: 'Reparadas', value: monthRepaired, fill: '#10b981' },
     { name: 'No Reparadas', value: monthNoRepaired, fill: '#94a3b8' },
+    { name: 'NVF', value: monthNvf, fill: '#f59e0b' },
     { name: 'Incidencias', value: monthIncidents, fill: '#ef4444' }
   ];
 
@@ -1423,7 +1456,7 @@ const UserActivityModal = ({ onClose, user, allOrders, allIncidents }: UserActiv
           ) : (
             <>
               {/* Stats Overview */}
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
                 <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Reparadas (Mes)</p>
                   <p className="text-2xl font-black text-slate-900">{monthRepaired}</p>
@@ -1431,6 +1464,10 @@ const UserActivityModal = ({ onClose, user, allOrders, allIncidents }: UserActiv
                 <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">No Reparadas</p>
                   <p className="text-2xl font-black text-slate-600">{monthNoRepaired}</p>
+                </div>
+                <div className="bg-amber-50 p-4 rounded-2xl border border-amber-200">
+                  <p className="text-[10px] font-black text-amber-600 uppercase tracking-widest mb-1">NVF</p>
+                  <p className="text-2xl font-black text-amber-700">{monthNvf}</p>
                 </div>
                 <div className="bg-red-50 p-4 rounded-2xl border border-red-100">
                   <p className="text-[10px] font-black text-red-400 uppercase tracking-widest mb-1">Incidencias</p>
@@ -1464,6 +1501,7 @@ const UserActivityModal = ({ onClose, user, allOrders, allIncidents }: UserActiv
                         <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
                         <Area type="monotone" dataKey="reparadas" stroke="#10b981" fillOpacity={1} fill="url(#colorRep)" strokeWidth={2} name="Reparadas" />
                         <Area type="monotone" dataKey="noReparadas" stroke="#94a3b8" fillOpacity={0} strokeWidth={2} name="No Reparadas" />
+                        <Area type="monotone" dataKey="nvf" stroke="#f59e0b" fillOpacity={0} strokeWidth={2} name="NVF" />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -1655,13 +1693,19 @@ const KPIModal = ({ onClose, users, incidents: parentIncidents, orders: parentOr
       reparadas: orders.filter(o => 
         o.assignedTechnicianId === u.uid && 
         o.currentStep === 'finalizada' && 
-        o.isRepaired &&
+        getClosingStatus(o) === 'reparado' &&
         o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM') === currentMonth
       ).length,
       noReparadas: orders.filter(o => 
         o.assignedTechnicianId === u.uid && 
         o.currentStep === 'finalizada' && 
-        !o.isRepaired &&
+        getClosingStatus(o) === 'no_reparado' &&
+        o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM') === currentMonth
+      ).length,
+      nvf: orders.filter(o => 
+        o.assignedTechnicianId === u.uid && 
+        o.currentStep === 'finalizada' && 
+        getClosingStatus(o) === 'nvf' &&
         o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM') === currentMonth
       ).length
     }))
@@ -1679,18 +1723,19 @@ const KPIModal = ({ onClose, users, incidents: parentIncidents, orders: parentOr
     return {
       date: `${day}/${month}`,
       ingresadas: orders.filter(o => o.createdAt && format(o.createdAt.toDate(), 'yyyy-MM-dd') === date).length,
-      reparadas: orders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM-dd') === date && o.isRepaired).length
+      reparadas: orders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM-dd') === date && getClosingStatus(o) === 'reparado').length
     };
   });
 
-  // 3. Yearly History (Reparadas + No Reparadas + Garantias)
+  // 3. Yearly History (Reparadas + No Reparadas + NVF + Garantias)
   const yearlyHistoryData = Array.from({ length: 12 }, (_, i) => {
     const d = new Date(now.getFullYear(), i, 1);
     const m = format(d, 'yyyy-MM');
     return {
       month: format(d, 'MMM', { locale: es }),
-      reparadas: orders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM') === m && o.isRepaired).length,
-      noReparadas: orders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM') === m && !o.isRepaired).length,
+      reparadas: orders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM') === m && getClosingStatus(o) === 'reparado').length,
+      noReparadas: orders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM') === m && getClosingStatus(o) === 'no_reparado').length,
+      nvf: orders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM') === m && getClosingStatus(o) === 'nvf').length,
       garantias: orders.filter(o => o.createdAt && format(o.createdAt.toDate(), 'yyyy-MM') === m && o.tags?.includes('GARANTIA')).length
     };
   });
@@ -1719,8 +1764,9 @@ const KPIModal = ({ onClose, users, incidents: parentIncidents, orders: parentOr
   // 5. Top Stats (Current Month)
   const monthEntered = orders.filter(o => o.createdAt && format(o.createdAt.toDate(), 'yyyy-MM') === currentMonth).length;
   const monthOrders = orders.filter(o => o.finalizedAt && format(o.finalizedAt.toDate(), 'yyyy-MM') === currentMonth);
-  const monthRepaired = monthOrders.filter(o => o.isRepaired).length;
-  const monthTotalFinalized = monthOrders.length;
+  const monthRepaired = monthOrders.filter(o => getClosingStatus(o) === 'reparado').length;
+  const monthNoRepaired = monthOrders.filter(o => getClosingStatus(o) === 'no_reparado').length;
+  const monthEvaluated = monthRepaired + monthNoRepaired; // Opción A: excluye NVF
   const monthIncidents = incidents.filter(i => {
     if (!i.createdAt) return false;
     try {
@@ -1730,7 +1776,7 @@ const KPIModal = ({ onClose, users, incidents: parentIncidents, orders: parentOr
       return false;
     }
   }).length;
-  const successRate = monthTotalFinalized > 0 ? Math.round((monthRepaired / monthTotalFinalized) * 100) : 0;
+  const successRate = monthEvaluated > 0 ? Math.round((monthRepaired / monthEvaluated) * 100) : 0;
 
   const generateAuditPDF = () => {
     const selectedUser = users.find(u => u.uid === auditUserId);
@@ -1797,8 +1843,9 @@ const KPIModal = ({ onClose, users, incidents: parentIncidents, orders: parentOr
     doc.text(`Email: ${selectedUser.email}`, 14, 67);
 
     // Summary Stats
-    const repaired = userOrders.filter(o => o.currentStep === 'finalizada' && o.isRepaired).length;
-    const notRepaired = userOrders.filter(o => o.currentStep === 'finalizada' && !o.isRepaired).length;
+    const repaired = userOrders.filter(o => o.currentStep === 'finalizada' && getClosingStatus(o) === 'reparado').length;
+    const notRepaired = userOrders.filter(o => o.currentStep === 'finalizada' && getClosingStatus(o) === 'no_reparado').length;
+    const nvf = userOrders.filter(o => o.currentStep === 'finalizada' && getClosingStatus(o) === 'nvf').length;
     const warranties = userOrders.filter(o => o.tags?.includes('GARANTIA')).length;
 
     doc.setFontSize(12);
@@ -1809,6 +1856,7 @@ const KPIModal = ({ onClose, users, incidents: parentIncidents, orders: parentOr
       body: [
         ['Órdenes Reparadas', repaired],
         ['Órdenes No Reparadas', notRepaired],
+        ['Órdenes NVF (No Verifica Falla)', nvf],
         ['Órdenes de Garantía Recibidas', warranties],
         ['Incidencias Registradas (Responsable)', userIncidents.length],
         ['Días sin Registro de Tarea Diaria', missingTaskDays.length]
@@ -2042,6 +2090,7 @@ const KPIModal = ({ onClose, users, incidents: parentIncidents, orders: parentOr
                         />
                         <Bar dataKey="reparadas" stackId="a" fill="#10b981" barSize={20} name="Reparadas" />
                         <Bar dataKey="noReparadas" stackId="a" fill="#94a3b8" barSize={20} name="No Reparadas" />
+                        <Bar dataKey="nvf" stackId="a" fill="#f59e0b" barSize={20} name="NVF" />
                         <Bar dataKey="garantias" stackId="a" fill="#ef4444" barSize={20} name="Garantías" />
                       </BarChart>
                     </ResponsiveContainer>
@@ -2093,6 +2142,7 @@ const KPIModal = ({ onClose, users, incidents: parentIncidents, orders: parentOr
                         />
                         <Bar dataKey="reparadas" fill="#10b981" radius={[0, 4, 4, 0]} barSize={15} name="Reparadas" />
                         <Bar dataKey="noReparadas" fill="#94a3b8" radius={[0, 4, 4, 0]} barSize={15} name="No Reparadas" />
+                        <Bar dataKey="nvf" fill="#f59e0b" radius={[0, 4, 4, 0]} barSize={15} name="NVF" />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -3364,15 +3414,21 @@ export default function App() {
     }
   };
 
-  const handleFinalizar = async (card: CardType, isRepaired: boolean, comment: string) => {
+  const handleFinalizar = async (card: CardType, closingStatus: ClosingStatus, comment: string) => {
     const finalizadaCol = columns.find(c => c.id === 'finalizada');
     if (!finalizadaCol) return;
+
+    const statusLabel =
+      closingStatus === 'reparado' ? 'REPARADO' :
+      closingStatus === 'nvf' ? 'NVF (No verifica falla)' :
+      'NO REPARADO';
 
     try {
       await updateDoc(doc(db, 'cards', card.id), {
         columnId: finalizadaCol.id,
         currentStep: 'finalizada',
-        isRepaired,
+        isRepaired: closingStatus === 'reparado',
+        closingStatus,
         closingComment: comment,
         finalizedAt: serverTimestamp(),
         history: [...(card.history || []), {
@@ -3380,7 +3436,7 @@ export default function App() {
           timestamp: new Date(),
           userId: user?.uid,
           userName: user?.displayName || 'Anónimo',
-          comment
+          comment: comment ? `[${statusLabel}] ${comment}` : `[${statusLabel}]`
         }]
       });
       setActiveChat(null);
@@ -3401,6 +3457,7 @@ export default function App() {
         currentStep: 'reparacion',
         order: cards.filter(c => c.columnId === reparacionColId).length,
         isRepaired: deleteField(),
+        closingStatus: deleteField(),
         finalizedAt: deleteField(),
         closingComment: deleteField(),
         history: [...(card.history || []), {
@@ -3831,7 +3888,7 @@ export default function App() {
           onClose={() => setActiveChat(null)}
           onPausar={(comment) => handlePausar(activeChat, comment)}
           onReanudar={(comment) => handleReanudar(activeChat, comment)}
-          onFinalizar={(isRepaired, comment) => handleFinalizar(activeChat, isRepaired, comment)}
+          onFinalizar={(closingStatus, comment) => handleFinalizar(activeChat, closingStatus, comment)}
           onReabrir={(comment) => handleReabrir(activeChat, comment)}
         />
       )}
